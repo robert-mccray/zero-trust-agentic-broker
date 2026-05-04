@@ -1,0 +1,21 @@
+versions: '3.8'
+
+# =====================================================================
+# ⚠️ ENTERPRISE NOTE: This compose file is strictly for LOCAL DevSecOps 
+# simulation. Production deployments utilize managed Kubernetes and 
+# Azure Entra ID (OIDC) with zero hardcoded credentials.
+# =====================================================================
+
+services:
+  agentic-broker:
+    image: python:3.10-slim
+    container_name: zero-trust-broker
+    working_dir: /app
+    volumes:
+      - .:/app
+    ports:
+      - "8000:8000"
+    environment:
+      - JWT_SECRET_KEY=dev_simulation_key_only
+    command: >
+      bash -c "pip install fastapi uvicorn pyyaml pyjwt && uvicorn src.broker:app --host 0.0.0.0 --port 8000 --reload"

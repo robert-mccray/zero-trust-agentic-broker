@@ -1,0 +1,28 @@
+# =====================================================================
+# AGENT POLICY BOUNDARY: BILLING & INVOICE AGENT
+# =====================================================================
+
+agent_id: "billing_agent_v1"
+description: "Autonomous agent responsible for retrieving and aggregating invoice data for weekly financial reporting."
+
+# The explicitly allowed HTTP methods
+allowed_methods:
+  - "GET"
+  - "POST"
+
+# The only API paths this agent is mathematically allowed to touch
+allowed_endpoints:
+  - "/api/v1/invoices/*"
+  - "/api/v1/customers/billing-summary"
+
+# Deterministic Hard-Blocks (Even if the LLM hallucinated, these cannot execute)
+forbidden_actions:
+  - "DELETE"
+  - "DROP"
+  - "UPDATE_PERMISSIONS"
+  - "GRANT"
+  - "ALTER"
+
+# Ephemeral Token Lifespan (Strictly enforced)
+max_token_ttl_seconds: 60
+
