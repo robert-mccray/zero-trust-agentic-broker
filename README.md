@@ -1,58 +1,43 @@
-# 🤖 Zero-Trust Agentic API Broker
+# Zero-Trust Agentic API Broker
 
-The industry is rushing to build autonomous AI Agents, but developers are securing them with legacy, highly privileged API keys. If an agent is prompt-injected or hijacked, the attacker holds a static key to your production database.
+**Maturity:** local security-policy simulation, not a production identity provider.
 
-This project implements a **Zero-Trust Middleware Broker** designed specifically for Machine-to-Machine (M2M) Agentic workflows. It intercepts AI agent requests, evaluates their semantic intent using an air-gapped LLM, and dynamically mints ephemeral access tokens only if the intent matches a strict YAML policy.
+A FastAPI interface demonstrates default-deny agent policy checks before minting a short-lived scoped JWT. The agent header is a synthetic identity for the demo, not authenticated identity. No downstream action is executed and no real LLM call is made.
 
-### 📈 Business Impact & Enterprise Security
-* **Kills Static API Keys:** Agents do not hold long-lived credentials. They must prove intent to the broker to receive a 60-second ephemeral token.
-* **Prevents Prompt Injection Blasts:** If an agent is maliciously instructed to `DROP TABLE`, the broker mathematically denies the execution at the network layer.
-* **Deterministic Fallbacks:** AI evaluations are cross-referenced against strict Infrastructure-as-Code (YAML) boundaries to guarantee the AI governance model does not hallucinate permissions.
+```mermaid
+flowchart LR
+  Request[Demo agent request] --> Policy[Explicit YAML policy]
+  Policy --> Gate[Method / canonical path / lexical checks]
+  Gate -->|Denied| Deny[HTTP 403]
+  Gate -->|Allowed| Token[Scoped JWT, max 60 seconds]
+```
 
-### 🏗️ System Architecture Flow
+## Run locally
 
-1. **The Intercept:** The AI Agent attempts to interact with an internal database API via the FastAPI gateway.
-2. **Policy Hydration:** The gateway loads the agent's deterministic YAML policy (e.g., "Allowed: GET /invoices").
-3. **Intent Evaluation:** The raw payload is passed to a local LLM Evaluator to determine if the semantic intent of the payload attempts to bypass the allowed scope.
-4. **JIT Minting vs. Hard Block:** * If intent is clean: The broker mints an ephemeral OIDC token (60s TTL) and forwards the request.
-   * If intent violates policy: The broker throws an HTTP 403 Hard Block and logs the security event.
-
-### 🚀 Quick Start (Local Simulation)
-
-**1. Spin up the Broker environment:**
 ```bash
-docker-compose up -d
+python -m pip install -r requirements.txt
+python -m unittest discover -s tests -v
+# Set JWT_SECRET_KEY to a disposable random local value in your shell.
+python -m uvicorn src.broker:app --host 127.0.0.1 --port 8000
 ```
 
-**2. Observe the Gateway execution logs:
+Example request:
+
 ```bash
-docker logs -f zero-trust-broker
+curl -X POST http://127.0.0.1:8000/broker/execute \
+  -H 'agent-id: billing_agent_v1' -H 'Content-Type: application/json' \
+  -d '{"method":"GET","path":"/api/v1/invoices/123","query":""}'
 ```
 
-**3. Fire a simulated request (Test the Hard Block):
-(Send a payload simulating an agent attempting a forbidden DELETE action)
-```bash
-curl -X POST "http://localhost:8000/broker/execute" \
-     -H "agent-id: billing_agent_v1" \
-     -H "Content-Type: application/json" \
-     -d '{"query": "DELETE FROM invoices WHERE date < 2024"}'
-```
-***
+## Validation
 
-### 🔌 Final Connection (Update `broker.py`)
-To make sure `src/broker.py` talks to the new files seamlessly, ensure your imports at the top of `src/broker.py` look like this:
+Tests exercise the allowed scope, signed claims and expiry, forbidden methods, out-of-scope endpoints, malformed paths, unknown identities, denied lexical actions and missing key. CI executes the suite without cloud credentials.
 
-```python
-from fastapi import FastAPI, HTTPException, Header
-import yaml
-import logging
+## Trade-offs and security boundaries
 
-# Import the logic from the other files
-from src.llm_evaluator import evaluate_intent_via_llm
-from src.auth import mint_ephemeral_token
+- Deterministic method/path authorization is authoritative; lexical screening is supplemental and cannot establish semantic safety.
+- Explicit identity-to-policy mapping avoids treating untrusted identity input as a file path.
+- The token is scoped to method/path and audience. A real downstream service must verify those claims and authenticate the caller; this demo does not do so.
+- Local signing is not OIDC federation. For enterprise adoption, use verified workload identity, centrally managed signing keys, revocation and audited policy updates, rate limits, replay controls, and independent downstream enforcement.
 
-app = FastAPI(title="Zero-Trust Agentic Broker")
-logging.basicConfig(level=logging.INFO)
-
-# ... (rest of the broker.py code from the previous step)
-```
+See [Security](SECURITY.md) and [architecture decision](docs/adr/001-deterministic-policy.md).
